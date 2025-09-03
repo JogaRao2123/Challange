@@ -1,0 +1,386 @@
+<!doctype html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Swiggy — Operations Dashboard (Demo)</title>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Leaflet for map preview (optional) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>  <style>
+    :root{
+      --bg: #0f172a;
+      --card: #0b1220;
+      --muted: #9aa4b2;
+      --accent: #ff6b6b; /* Swiggy-ish pink/orange */
+      --glass: rgba(255,255,255,0.03);
+      --glass-2: rgba(255,255,255,0.02);
+      --text: #e6eef8;
+      font-family: 'Inter',system-ui,Segoe UI,Roboto,Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#071029 0%, #061426 100%);color:var(--text)}
+    .container{max-width:1200px;margin:28px auto;padding:20px}
+    header{display:flex;gap:16px;align-items:center;justify-content:space-between}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:44px;height:44px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#ff9a3c);display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff}
+    h1{font-size:18px;margin:0}
+    .controls{display:flex;gap:10px;align-items:center}
+    .btn{background:var(--glass);border:1px solid rgba(255,255,255,0.03);padding:8px 12px;border-radius:8px;color:var(--text);cursor:pointer}
+    .btn.ghost{background:transparent}
+    .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px;margin-top:20px}
+
+    /* cards */
+    .card{grid-column:span 3;background:linear-gradient(180deg,var(--card),rgba(255,255,255,0.02));padding:16px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.02)}
+    .card.large{grid-column:span 6}
+    .card.xlarge{grid-column:span 8}
+    .kpi{font-size:28px;font-weight:700}
+    .kpi-sub{color:var(--muted);font-size:13px}
+
+    /* orders table */
+    .table-card{grid-column:span 8;background:var(--card);padding:12px;border-radius:12px}
+    table{width:100%;border-collapse:collapse;color:var(--text)}
+    th,td{padding:10px;text-align:left;border-bottom:1px dashed rgba(255,255,255,0.03)}
+    th{color:var(--muted);font-weight:600;font-size:13px}
+    tr:hover td{background:linear-gradient(90deg, rgba(255,255,255,0.01), transparent)}
+    .status{padding:6px 10px;border-radius:999px;font-weight:600;font-size:12px}
+    .status.delivered{background:rgba(34,197,94,0.12);color:#a7f3d0}
+    .status.onroute{background:rgba(59,130,246,0.08);color:#93c5fd}
+    .status.cancel{background:rgba(239,68,68,0.08);color:#fecaca}
+
+    /* map and chart */
+    #map{height:300px;border-radius:10px}
+    .panel{background:var(--card);padding:12px;border-radius:12px}
+
+    /* small responsive */
+    @media (max-width:900px){
+      .grid{grid-template-columns:repeat(6,1fr)}
+      .card{grid-column:span 3}
+      .card.large{grid-column:span 6}
+      .table-card{grid-column:span 6}
+      .card.xlarge{grid-column:span 6}
+    }
+    @media (max-width:520px){
+      .grid{grid-template-columns:repeat(1,1fr)}
+      .card,.table-card,.card.large,.card.xlarge{grid-column:span 1}
+      header{flex-direction:column;align-items:flex-start;gap:12px}
+    }
+
+    /* search */
+    .search{display:flex;gap:8px;align-items:center;background:var(--glass);padding:8px;border-radius:10px}
+    input[type=text]{background:transparent;border:none;outline:none;color:var(--text);min-width:180px}
+
+    footer{margin-top:20px;color:var(--muted);font-size:13px;text-align:center}
+  </style></head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">S</div>
+        <div>
+          <h1>Swiggy — Operations Dashboard (Demo)</h1>
+          <div style="color:var(--muted);font-size:12px">Live view • sample dataset</div>
+        </div>
+      </div><div class="controls">
+    <div class="search">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 21l-4.35-4.35" stroke="#9aa4b2" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="11" cy="11" r="6" stroke="#9aa4b2" stroke-width="1.6"></circle></svg>
+      <input id="q" type="text" placeholder="Search orders, restaurants, rider..." />
+    </div>
+    <button class="btn" onclick="refreshData()">Refresh</button>
+    <button class="btn ghost" id="toggleTheme">Toggle Theme</button>
+  </div>
+</header>
+
+<main class="grid">
+  <!-- KPI cards -->
+  <div class="card">
+    <div class="kpi" id="kpi-revenue">₹ 24,560</div>
+    <div class="kpi-sub">Revenue (today)</div>
+  </div>
+  <div class="card">
+    <div class="kpi" id="kpi-orders">1,248</div>
+    <div class="kpi-sub">Total orders (today)</div>
+  </div>
+  <div class="card">
+    <div class="kpi" id="kpi-avg">₹ 196</div>
+    <div class="kpi-sub">Average order value</div>
+  </div>
+  <div class="card">
+    <div class="kpi" id="kpi-ontime">92%</div>
+    <div class="kpi-sub">On-time deliveries</div>
+  </div>
+
+  <!-- Orders table -->
+  <section class="table-card panel" style="grid-column:span 8">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <strong>Recent Orders</strong>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select id="filterStatus" onchange="applyFilters()" class="btn ghost">
+          <option value="all">All statuses</option>
+          <option value="delivered">Delivered</option>
+          <option value="onroute">On Route</option>
+          <option value="cancel">Cancelled</option>
+        </select>
+        <select id="filterTime" onchange="applyFilters()" class="btn ghost">
+          <option value="all">All time</option>
+          <option value="today">Today</option>
+          <option value="last3">Last 3 days</option>
+        </select>
+      </div>
+    </div>
+    <div style="overflow:auto;max-height:420px">
+      <table id="ordersTable">
+        <thead>
+          <tr><th>Order #</th><th>Restaurant</th><th>Customer</th><th>Value</th><th>ETA</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          <!-- JS will populate -->
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Map -->
+  <aside class="panel card xlarge" style="grid-column:span 4">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <strong>Live Map (demo)</strong>
+      <div style="color:var(--muted);font-size:12px">Riders • Hotspots</div>
+    </div>
+    <div id="map"></div>
+  </aside>
+
+  <!-- Charts -->
+  <div class="card large panel" style="grid-column:span 4">
+    <strong>Orders by hour</strong>
+    <canvas id="chartOrders" height="150"></canvas>
+  </div>
+
+  <div class="card large panel" style="grid-column:span 4">
+    <strong>Top restaurants</strong>
+    <canvas id="chartTop" height="150"></canvas>
+  </div>
+
+  <div class="card panel" style="grid-column:span 4">
+    <strong>Quick actions</strong>
+    <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
+      <button class="btn" onclick="simulateHighDemand()">Simulate high demand</button>
+      <button class="btn ghost" onclick="sendAnnouncement()">Send rider announcement</button>
+      <button class="btn ghost" onclick="downloadCSV()">Export orders (CSV)</button>
+    </div>
+  </div>
+
+</main>
+
+<footer>Demo dashboard • Replace sample data with live API endpoints for production</footer>
+
+  </div>  <script>
+    // ---------- Sample dataset (replace with API) ----------
+    const sampleOrders = (() => {
+      const arr = [];
+      const names = ['Anu','Rahul','Priya','Karan','Sneha','Vikram','Meera','Asha','Rohit','Isha'];
+      const restaurants = ['Biryani House','Savory Street','Veggie Delight','Burger Hub','Curry Corner','Noodle Hub'];
+      const statuses = ['delivered','onroute','cancel'];
+      const now = Date.now();
+      for(let i=1;i<=40;i++){
+        const minutesAgo = Math.floor(Math.random()*720);
+        const ts = new Date(now - minutesAgo*60000);
+        const status = Math.random()>0.85? 'cancel' : (Math.random()>0.2? 'delivered' : 'onroute');
+        arr.push({
+          id: 1000+i,
+          restaurant: restaurants[Math.floor(Math.random()*restaurants.length)],
+          customer: names[Math.floor(Math.random()*names.length)],
+          value: (80 + Math.floor(Math.random()*600)),
+          eta: new Date(ts.getTime() + (20+Math.floor(Math.random()*45))*60000),
+          status: status,
+          ts: ts
+        });
+      }
+      // sort desc
+      return arr.sort((a,b)=>b.ts - a.ts);
+    })();
+
+    let orders = sampleOrders.slice();
+
+    // ---------- Utilities ----------
+    function formatTime(d){
+      const hh = d.getHours().toString().padStart(2,'0');
+      const mm = d.getMinutes().toString().padStart(2,'0');
+      return `${hh}:${mm}`;
+    }
+
+    function renderTable(list){
+      const tbody = document.querySelector('#ordersTable tbody');
+      tbody.innerHTML = '';
+      for(const o of list){
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>#${o.id}</td>
+          <td>${o.restaurant}</td>
+          <td>${o.customer}</td>
+          <td>₹ ${o.value}</td>
+          <td>${formatTime(o.eta)}</td>
+          <td><span class="status ${o.status}">${o.status}</span></td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    function computeKPIs(list){
+      const revenue = list.reduce((s,o)=>s+o.value,0);
+      const ordersCount = list.length;
+      const avg = ordersCount? Math.round(revenue/ordersCount):0;
+      const ontimePct = Math.round( (list.filter(o=>o.status==='delivered').length / Math.max(1,ordersCount)) * 100);
+      document.getElementById('kpi-revenue').innerText = '₹ ' + revenue.toLocaleString();
+      document.getElementById('kpi-orders').innerText = ordersCount;
+      document.getElementById('kpi-avg').innerText = '₹ ' + avg;
+      document.getElementById('kpi-ontime').innerText = ontimePct + '%';
+    }
+
+    // ---------- Filters & Search ----------
+    document.getElementById('q').addEventListener('input', applyFilters);
+    function applyFilters(){
+      const q = document.getElementById('q').value.trim().toLowerCase();
+      const status = document.getElementById('filterStatus').value;
+      const time = document.getElementById('filterTime').value;
+      const now = Date.now();
+      let filtered = orders.slice();
+      if(status !== 'all') filtered = filtered.filter(o => o.status === status);
+      if(time !== 'all'){
+        if(time === 'today'){
+          const start = new Date(); start.setHours(0,0,0,0);
+          filtered = filtered.filter(o => o.ts >= start);
+        } else if(time === 'last3'){
+          const start = new Date(now - 3*24*60*60*1000);
+          filtered = filtered.filter(o => o.ts >= start);
+        }
+      }
+      if(q) filtered = filtered.filter(o => (o.restaurant + ' ' + o.customer + ' ' + o.id).toLowerCase().includes(q));
+      renderTable(filtered);
+      computeKPIs(filtered);
+      updateCharts(filtered);
+    }
+
+    // ---------- Charts ----------
+    let chartOrders, chartTop;
+    function createCharts(){
+      const ctx = document.getElementById('chartOrders').getContext('2d');
+      chartOrders = new Chart(ctx,{
+        type:'bar',
+        data:{labels:[],datasets:[{label:'Orders',data:[],backgroundColor:'rgba(255,255,255,0.08)',borderRadius:6}]},
+        options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}
+      });
+
+      const ctx2 = document.getElementById('chartTop').getContext('2d');
+      chartTop = new Chart(ctx2,{
+        type:'doughnut',
+        data:{labels:[],datasets:[{label:'Top',data:[],backgroundColor:['#ff6b6b','#ff9a3c','#ffd166','#74c69d','#8ecae6']}]},
+        options:{plugins:{legend:{position:'bottom'}}}
+      });
+    }
+
+    function updateCharts(list){
+      // orders by hour
+      const hours = new Array(24).fill(0);
+      for(const o of list){
+        hours[o.ts.getHours()]++;
+      }
+      chartOrders.data.labels = hours.map((_,i)=>i+':00');
+      chartOrders.data.datasets[0].data = hours;
+      chartOrders.update();
+
+      // top restaurants
+      const counts = {};
+      for(const o of list){ counts[o.restaurant] = (counts[o.restaurant]||0)+1 }
+      const entries = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,5);
+      chartTop.data.labels = entries.map(e=>e[0]);
+      chartTop.data.datasets[0].data = entries.map(e=>e[1]);
+      chartTop.update();
+    }
+
+    // ---------- Map demo using Leaflet ----------
+    function initMap(){
+      try{
+        const map = L.map('map').setView([12.9716,77.5946],12); // Bangalore coords demo
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+          maxZoom:19,attribution:''
+        }).addTo(map);
+
+        // sample rider markers (random around center)
+        for(let i=0;i<8;i++){
+          const lat = 12.97 + (Math.random()-0.5)*0.12;
+          const lon = 77.59 + (Math.random()-0.5)*0.12;
+          L.circleMarker([lat,lon],{radius:8,fillColor:'#ff6b6b',color:'#fff',weight:1,fillOpacity:0.9}).addTo(map)
+            .bindPopup('Rider #' + (200+i));
+        }
+      }catch(e){
+        document.getElementById('map').innerText = 'Map failed to load in this environment.';
+      }
+    }
+
+    // ---------- Actions ----------
+    function refreshData(){
+      // In real app: fetch('/api/orders').then(...)
+      // Here we shuffle timestamps to simulate live updates
+      orders = sampleOrders.slice().sort(()=>Math.random()-0.5);
+      applyFilters();
+    }
+
+    function simulateHighDemand(){
+      // create many new orders and add to list
+      for(let i=0;i<12;i++){
+        orders.unshift({
+          id: 2000 + Math.floor(Math.random()*999),
+          restaurant: ['Burger Hub','Biryani House','Curry Corner'][Math.floor(Math.random()*3)],
+          customer: ['Gopi','Arjun','Nisha'][Math.floor(Math.random()*3)],
+          value: 120 + Math.floor(Math.random()*500),
+          eta: new Date(Date.now() + (15+Math.floor(Math.random()*40))*60000),
+          status: Math.random()>0.6? 'onroute':'delivered',
+          ts: new Date()
+        });
+      }
+      applyFilters();
+      alert('High demand simulated: +12 orders');
+    }
+
+    function sendAnnouncement(){
+      alert('Announcement sent to active riders (demo)');
+    }
+
+    function downloadCSV(){
+      const rows = [['OrderID','Restaurant','Customer','Value','ETA','Status']];
+      for(const o of orders){ rows.push([o.id,o.restaurant,o.customer,o.value,formatTime(o.eta),o.status]) }
+      const csv = rows.map(r=>r.map(c=>`"${(''+c).replace(/"/g,'""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv],{type:'text/csv'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'orders.csv'; a.click(); URL.revokeObjectURL(url);
+    }
+
+    // Theme toggle (simple)
+    document.getElementById('toggleTheme').addEventListener('click', ()=>{
+      if(document.documentElement.style.getPropertyValue('--bg') === ''){
+        document.documentElement.style.setProperty('--bg','');
+      }
+      // quick toggle to light-ish
+      if(document.body.style.background === 'white'){
+        document.body.style.background = '';
+        document.documentElement.style.setProperty('--text','#e6eef8');
+        document.documentElement.style.setProperty('--card','#0b1220');
+      } else {
+        document.body.style.background = 'white';
+        document.documentElement.style.setProperty('--text','#0f172a');
+        document.documentElement.style.setProperty('--card','#f6f8fb');
+      }
+    });
+
+    // ---------- Init ----------
+    window.addEventListener('load', ()=>{
+      createCharts();
+      initMap();
+      applyFilters();
+    });
+  </script></body>
+</html>
